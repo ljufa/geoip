@@ -1,0 +1,8 @@
+/target
+.project
+.env
+.env.*
+!.env.example
+
+# Ignore MaxMind DB files
+*.mmdb

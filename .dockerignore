@@ -1,0 +1,4 @@
+**
+!target/release/geoip
+!data/country.mmdb
+!data/city.mmdb
