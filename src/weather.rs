@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use axum::http::HeaderMap;
 use axum::{extract::ConnectInfo, response::Response};
 
-use chrono::{NaiveDate, Utc};
+use chrono::{NaiveDate, Timelike, Utc};
 use chrono_tz::Tz;
 use log::{debug, error};
 use serde::Serialize;
@@ -121,6 +121,20 @@ async fn get_forecast_data(
     let tz: Tz = Tz::from_str(&geo_data.time_zone).unwrap_or(Tz::UTC);
     let today = Utc::now().with_timezone(&tz).date_naive();
 
+    // Sunrise/sunset as minutes since local midnight (0 = unknown)
+    let sun_minutes = |key: &str| -> u16 {
+        weather_json["sys"][key]
+            .as_i64()
+            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+            .map(|dt| {
+                let local = dt.with_timezone(&tz);
+                (local.hour() * 60 + local.minute()) as u16
+            })
+            .unwrap_or(0)
+    };
+    let sunrise = sun_minutes("sunrise");
+    let sunset = sun_minutes("sunset");
+
     // Group 3-hour intervals by day, track min/max and rain
     let mut day_data: BTreeMap<NaiveDate, (f32, f32, f32)> = BTreeMap::new();
     let mut hours: Vec<HourForecast> = Vec::new();
@@ -175,6 +189,8 @@ async fn get_forecast_data(
     Ok(WeatherWithForecast {
         city: geo_data.city_name.clone(),
         temp: current_temp,
+        sr: sunrise,
+        ss: sunset,
         days,
         hours,
     })
@@ -221,6 +237,10 @@ pub struct HourForecast {
 pub struct WeatherWithForecast {
     pub city: String,
     pub temp: f32,
+    /// Sunrise, minutes since local midnight
+    pub sr: u16,
+    /// Sunset, minutes since local midnight
+    pub ss: u16,
     pub days: Vec<DayForecast>,
     pub hours: Vec<HourForecast>,
 }
