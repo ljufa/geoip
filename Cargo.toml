@@ -6,19 +6,10 @@ edition = "2021"
 [dependencies]
 maxminddb = "0.24.0"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0.59" }
 log = "0.4"
-env_logger = "0.9"
-moka = { version = "0.12.8", features = ["sync", "future"] }
-chrono = "0.4.38"
-chrono-tz = "0.10.0"
 axum = "0.7.7"
 tokio = { version = "1.0", features = ["full"] }
-reqwest = { version = "0.12", features = ["stream"] }
 
-
-num-traits = "0.2"
-futures = { version = "0.3", default-features = false }
 tower = { version = "0.5.1", features = ["util", "timeout"] }
 tower-http = { version = "0.6.1", features = [
     "add-extension",
@@ -26,4 +17,3 @@ tower-http = { version = "0.6.1", features = [
     "catch-panic",
 ] }
 tracing-subscriber = { version = "0.3.18", features = ["env-filter"]}
-tracing = "0.1.37"

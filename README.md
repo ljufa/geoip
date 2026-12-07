@@ -1,24 +1,23 @@
-# GeoIP & Weather Service
+# GeoIP Service
 
-A fast, lightweight web service written in Rust (using Axum) that provides Geolocation, Weather, and Timezone/Datetime information based on IP addresses. 
+A fast, lightweight web service written in Rust (using Axum) that returns geolocation data
+(country, city, coordinates, timezone) for an IP address, using a local
+[MaxMind DB](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data).
 
-It uses [MaxMind DB](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data) for local IP geolocation and the [OpenWeather API](https://openweathermap.org/api) for weather data.
+Weather, forecast and datetime endpoints used to live here too; they moved to the separate
+Pico weather station server.
 
 ## Features
 
-* **IP Geolocation:** Get detailed geographic information (City, Country, Coordinates, Timezone) for a given IP address or the caller's IP.
-* **Weather Data:** Current weather conditions based on the geolocation of the IP address.
-* **Weather Forecast:** Weather forecast based on the geolocation of the IP address.
-* **Datetime Information:** Current local time and timezone details for the IP address.
-* **Caching:** Implements in-memory caching (using `moka`) for weather and forecast data to minimize external API calls.
-* **Docker Ready:** Includes a `Dockerfile` and `docker-compose.yaml` for easy deployment.
+* **IP Geolocation:** Country, city, coordinates and timezone for a given IP address or the caller's IP
+  (honours `X-Forwarded-For` behind a reverse proxy).
+* **Docker Ready:** Prebuilt image `ljufa/geoip`, built by CI on every push to `main`.
 
 ## Prerequisites
 
 1.  **MaxMind GeoLite2 Database:** You need a MaxMind City database file (`city.mmdb`). You can download a free GeoLite2 City database from MaxMind.
-2.  **OpenWeather API Key:** Sign up at OpenWeather to get a free API key for weather data.
-3.  **Rust & Cargo (for local development):** If you wish to build from source.
-4.  **Docker & Docker Compose (for containerized deployment):** Recommended for running the service.
+2.  **Rust & Cargo (for local development):** If you wish to build from source.
+3.  **Docker & Docker Compose (for containerized deployment):** Recommended for running the service.
 
 ## Setup & Configuration
 
@@ -28,15 +27,7 @@ It uses [MaxMind DB](https://dev.maxmind.com/geoip/geolite2-free-geolocation-dat
     cd geoip
     ```
 
-2.  **Environment Variables:**
-    Copy the example `.env` file and fill in your secrets.
-    ```bash
-    cp .env.example .env
-    ```
-    Edit `.env` and set:
-    *   `OPENWEATHER_API_KEY`: Your OpenWeather API Key.
-
-3.  **MaxMind Database:**
+2.  **MaxMind Database:**
     Place your `city.mmdb` file in the root of the project or update the path in `docker-compose.yaml` to point to its location. By default, the `docker-compose.yaml` expects it at `/city.mmdb` inside the container, which you might want to mount as a volume.
 
 ## Running with Docker Compose
@@ -61,7 +52,6 @@ services:
       - SERVER_BIND_ADDRESS=0.0.0.0:8080
       - DB_FILE_PATH=/city.mmdb
       - RUST_LOG=geoip=info,tower_http=info,hyper=info
-      - OPENWEATHER_API_KEY=${OPENWEATHER_API_KEY}
     volumes:
       - ./city.mmdb:/city.mmdb:ro
 ```
@@ -86,12 +76,6 @@ This will build the Docker image and start the `geoip` service, exposing it on p
 
 *   **`GET /ip`** or **`GET /ip/:ip`**
     Returns geolocation data for the caller's IP or the specified IP address.
-*   **`GET /weather`** or **`GET /weather/:ip`**
-    Returns current weather data for the location of the caller's IP or the specified IP address.
-*   **`GET /weather/forecast`** or **`GET /weather/forecast/:ip`**
-    Returns the weather forecast for the location of the caller's IP or the specified IP address.
-*   **`GET /datetime`** or **`GET /datetime/:ip`**
-    Returns the current date and time for the timezone associated with the caller's IP or the specified IP address.
 
 ## Development
 
@@ -99,7 +83,6 @@ To run the project locally without Docker:
 
 ```bash
 export DB_FILE_PATH=./data/city.mmdb # Path to your MaxMind DB
-export OPENWEATHER_API_KEY=your_api_key
 export SERVER_BIND_ADDRESS=0.0.0.0:8080
 cargo run
 ```

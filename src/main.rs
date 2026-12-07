@@ -3,10 +3,8 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 
 use axum::BoxError;
-use geoip::GeoResponse;
 use log::debug;
-use moka::future::Cache;
-use reqwest::StatusCode;
+use axum::http::StatusCode;
 use serde::Deserialize;
 
 use axum::{routing::get, Router};
@@ -16,9 +14,7 @@ use std::time::Duration;
 use tower::ServiceBuilder;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
-use weather::{OpenWatherReadings, WeatherWithForecast};
 mod geoip;
-mod weather;
 
 #[tokio::main]
 async fn main() {
@@ -27,48 +23,15 @@ async fn main() {
         .with_env_filter(EnvFilter::from_default_env())
         .init();
     let maxmind_db_path = std::env::var("DB_FILE_PATH").expect("DB_FILE_PATH value is mandatory!");
-    let openweather_api_key =
-        std::env::var("OPENWEATHER_API_KEY").expect("OPENWEATHER_API_KEY value is mandatory!");
     let geo_db = Arc::new(
         maxminddb::Reader::open_readfile(&maxmind_db_path)
             .expect("Database file can not be opened"),
     );
-    let http_client = reqwest::Client::new();
-
-    // ttl 10 min
-    let cache: Cache<GeoResponse, OpenWatherReadings> = Cache::builder()
-        .time_to_live(Duration::from_secs(600))
-        .build();
-
-    let forecast_cache: Cache<GeoResponse, WeatherWithForecast> = Cache::builder()
-        .time_to_live(Duration::from_secs(600))
-        .build();
-
-    let state = AppState {
-        geo_db,
-        cache,
-        forecast_cache,
-        http_client,
-        openweather_api_key,
-    };
+    let state = AppState { geo_db };
 
     let app = Router::new()
-        // Deprecated in favor to `/ip`
-        .route("/myip", get(geoip::handler_geodata_get))
         .route("/ip", get(geoip::handler_geodata_get))
         .route("/ip/:ip", get(geoip::handler_geodata_get))
-        .route("/weather", get(weather::handler_weather_get))
-        .route(
-            "/weather/forecast",
-            get(weather::handler_weather_forecast_get),
-        )
-        .route(
-            "/weather/forecast/:ip",
-            get(weather::handler_weather_forecast_get),
-        )
-        .route("/weather/:ip", get(weather::handler_weather_get))
-        .route("/datetime", get(geoip::handler_datetime_get))
-        .route("/datetime/:ip", get(geoip::handler_datetime_get))
         .layer(
             ServiceBuilder::new()
                 .layer(trace_layer)
@@ -125,10 +88,6 @@ async fn find_ip(ip: IpParam, conn_info: SocketAddr, headers: HeaderMap) -> Stri
 #[derive(Clone)]
 struct AppState {
     geo_db: Arc<maxminddb::Reader<Vec<u8>>>,
-    cache: Cache<GeoResponse, OpenWatherReadings>,
-    forecast_cache: Cache<GeoResponse, WeatherWithForecast>,
-    http_client: reqwest::Client,
-    openweather_api_key: String,
 }
 
 #[derive(Deserialize)]

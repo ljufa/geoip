@@ -1,8 +1,6 @@
 use axum::http::HeaderMap;
 use axum::{extract::ConnectInfo, response::Response};
 
-use chrono::{Datelike, Timelike, Utc};
-use chrono_tz::Tz;
 use log::debug;
 use maxminddb::geoip2::City;
 use serde::Serialize;
@@ -12,39 +10,11 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use serde_json::json;
 use std::net::IpAddr;
 use std::str::FromStr;
-use std::{hash::Hash, net::SocketAddr};
+use std::net::SocketAddr;
 
 use crate::{find_ip, ApiErrors, AppState, IpParam};
-
-pub async fn handler_datetime_get(
-    Path(ip): Path<IpParam>,
-    State(app_state): State<AppState>,
-    ConnectInfo(conn_info): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-) -> Response {
-    let ip_addr = find_ip(ip, conn_info, headers).await;
-    match get_location_data(&app_state.geo_db, &ip_addr) {
-        Ok(geo) => {
-            let tz = Tz::from_str(&geo.time_zone).expect("Internal error");
-            let now_at_tz = Utc::now().with_timezone(&tz);
-            let result = json!({
-                    "year": now_at_tz.year(),
-                    "month": now_at_tz.month(),
-                    "day": now_at_tz.day(),
-                    "day_of_week": now_at_tz.weekday().number_from_monday(),
-                    "hour": now_at_tz.hour(),
-                    "minute": now_at_tz.minute(),
-                    "second": now_at_tz.second(),
-                    "timezone": tz.name()
-            });
-            Json(result).into_response()
-        }
-        Err(e) => e.into_response(),
-    }
-}
 
 pub async fn handler_geodata_get(
     ConnectInfo(conn_info): ConnectInfo<SocketAddr>,
@@ -105,7 +75,7 @@ pub fn get_location_data(
         Err(_) => Err(ApiErrors::MissingGeoDataForIp),
     }
 }
-#[derive(Serialize, PartialEq, Clone)]
+#[derive(Serialize)]
 pub struct GeoResponse {
     pub ip_address: String,
     pub country_iso_code: String,
@@ -113,14 +83,4 @@ pub struct GeoResponse {
     pub latitude: f32,
     pub city_name: String,
     pub time_zone: String,
-}
-impl Eq for GeoResponse {}
-impl Hash for GeoResponse {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.ip_address.hash(state);
-        self.country_iso_code.hash(state);
-        self.longitude.to_string().hash(state);
-        self.latitude.to_string().hash(state);
-        self.city_name.hash(state);
-    }
 }
