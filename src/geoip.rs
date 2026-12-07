@@ -26,7 +26,7 @@ pub async fn handler_datetime_get(
     headers: HeaderMap,
 ) -> Response {
     let ip_addr = find_ip(ip, conn_info, headers).await;
-    match get_location_data(&app_state.maxmind_db_path, &ip_addr) {
+    match get_location_data(&app_state.geo_db, &ip_addr) {
         Ok(geo) => {
             let tz = Tz::from_str(&geo.time_zone).expect("Internal error");
             let now_at_tz = Utc::now().with_timezone(&tz);
@@ -53,29 +53,33 @@ pub async fn handler_geodata_get(
     headers: HeaderMap,
 ) -> Response {
     let ip_address_str = find_ip(ip, conn_info, headers).await;
-    match get_location_data(&app_state.maxmind_db_path, &ip_address_str) {
+    match get_location_data(&app_state.geo_db, &ip_address_str) {
         Ok(data) => Json(data).into_response(),
         Err(e) => e.into_response(),
     }
 }
 
-pub fn get_location_data(db_path: &str, ip_addres: &str) -> Result<GeoResponse, ApiErrors> {
-    let reader =
-        maxminddb::Reader::open_readfile(db_path).expect("Database file can not be opened");
-    let ip_address = IpAddr::from_str(ip_addres).expect("Invalid IP address");
+pub fn get_location_data(
+    reader: &maxminddb::Reader<Vec<u8>>,
+    ip_addres: &str,
+) -> Result<GeoResponse, ApiErrors> {
+    let ip_address = IpAddr::from_str(ip_addres).map_err(|_| ApiErrors::InvalidIp)?;
     debug!("Getting geo data for ip:{}", ip_addres);
     match reader.lookup::<City>(ip_address) {
         Ok(city) => {
+            // Prefer the English name; fall back to any non-empty name.
             let city_name = city
                 .city
                 .as_ref()
-                .and_then(|c| {
-                    c.names
-                        .as_ref()
-                        .and_then(|names| names.iter().find(|n| !n.1.is_empty()))
-                        .map(|(_, v)| v)
+                .and_then(|c| c.names.as_ref())
+                .and_then(|names| {
+                    names
+                        .get("en")
+                        .filter(|n| !n.is_empty())
+                        .or_else(|| names.values().find(|n| !n.is_empty()))
                 })
-                .unwrap_or(&"Unknown");
+                .copied()
+                .unwrap_or("Unknown");
 
             let Some(country_iso) = city.country.as_ref().and_then(|f| f.iso_code) else {
                 return Err(ApiErrors::MissingCountryForIp);
@@ -92,7 +96,7 @@ pub fn get_location_data(db_path: &str, ip_addres: &str) -> Result<GeoResponse, 
             Ok(GeoResponse {
                 ip_address: String::from_str(ip_addres).unwrap(),
                 country_iso_code: country_iso.to_owned(),
-                city_name: city_name.to_owned().to_owned(),
+                city_name: city_name.to_owned(),
                 longitude: lon as f32,
                 latitude: lat as f32,
                 time_zone: tz.to_owned(),

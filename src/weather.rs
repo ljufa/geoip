@@ -30,7 +30,7 @@ pub async fn handler_weather_get(
     headers: HeaderMap,
 ) -> Response {
     let ip_address_str = find_ip(ip, conn_info, headers).await;
-    match geoip::get_location_data(&app_state.maxmind_db_path, &ip_address_str) {
+    match geoip::get_location_data(&app_state.geo_db, &ip_address_str) {
         Ok(geo_data) => {
             let cache = &app_state.cache;
             let weather_data = cache
@@ -52,7 +52,7 @@ pub async fn handler_weather_forecast_get(
     headers: HeaderMap,
 ) -> Response {
     let ip_address_str = find_ip(ip, conn_info, headers).await;
-    match geoip::get_location_data(&app_state.maxmind_db_path, &ip_address_str) {
+    match geoip::get_location_data(&app_state.geo_db, &ip_address_str) {
         Ok(geo_data) => {
             let cache = &app_state.forecast_cache;
             let forecast_data = cache

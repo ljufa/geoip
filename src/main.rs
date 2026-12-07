@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use axum::{routing::get, Router};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
 use tower_http::trace::TraceLayer;
@@ -28,6 +29,10 @@ async fn main() {
     let maxmind_db_path = std::env::var("DB_FILE_PATH").expect("DB_FILE_PATH value is mandatory!");
     let openweather_api_key =
         std::env::var("OPENWEATHER_API_KEY").expect("OPENWEATHER_API_KEY value is mandatory!");
+    let geo_db = Arc::new(
+        maxminddb::Reader::open_readfile(&maxmind_db_path)
+            .expect("Database file can not be opened"),
+    );
     let http_client = reqwest::Client::new();
 
     // ttl 10 min
@@ -40,7 +45,7 @@ async fn main() {
         .build();
 
     let state = AppState {
-        maxmind_db_path,
+        geo_db,
         cache,
         forecast_cache,
         http_client,
@@ -107,6 +112,10 @@ async fn find_ip(ip: IpParam, conn_info: SocketAddr, headers: HeaderMap) -> Stri
     if let Some(proxy_header_address) = headers
         .get("x-forwarded-for")
         .and_then(|ip| ip.to_str().ok())
+        // "client, proxy1, proxy2": the first entry is the original client
+        .and_then(|list| list.split(',').next())
+        .map(str::trim)
+        .filter(|ip| !ip.is_empty())
     {
         return proxy_header_address.to_owned();
     }
@@ -115,7 +124,7 @@ async fn find_ip(ip: IpParam, conn_info: SocketAddr, headers: HeaderMap) -> Stri
 
 #[derive(Clone)]
 struct AppState {
-    maxmind_db_path: String,
+    geo_db: Arc<maxminddb::Reader<Vec<u8>>>,
     cache: Cache<GeoResponse, OpenWatherReadings>,
     forecast_cache: Cache<GeoResponse, WeatherWithForecast>,
     http_client: reqwest::Client,
@@ -134,6 +143,7 @@ pub enum ApiErrors {
     MissingLongitudeForIp,
     MissingLatitudeForIp,
     MissingTimezoneForIp,
+    InvalidIp,
 }
 
 impl IntoResponse for ApiErrors {
@@ -145,6 +155,7 @@ impl IntoResponse for ApiErrors {
             ApiErrors::MissingLongitudeForIp => "Longitude is not present",
             ApiErrors::MissingLatitudeForIp => "Latitude is not present",
             ApiErrors::MissingTimezoneForIp => "Timezone is not present",
+            ApiErrors::InvalidIp => "Invalid IP address",
         };
         ((StatusCode::BAD_REQUEST), message).into_response()
     }
